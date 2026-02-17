@@ -20,11 +20,14 @@ DEFAULT_CONFIG = {
         "api_key": "",
         "base_url": "http://ollama:11434",
     },
+    "oauth": {
+        "callback_base_url": "http://localhost:8080",
+    },
     "platforms": {
-        "x": {"enabled": False},
-        "linkedin": {"enabled": False},
-        "instagram": {"enabled": False},
-        "tiktok": {"enabled": False},
+        "x": {"enabled": False, "client_id": "", "client_secret": ""},
+        "linkedin": {"enabled": False, "client_id": "", "client_secret": ""},
+        "instagram": {"enabled": False, "app_id": "", "app_secret": ""},
+        "tiktok": {"enabled": False, "client_key": "", "client_secret": ""},
     },
     "preferences": {
         "approval_mode": "always",
@@ -90,6 +93,22 @@ def load_config(config_path: str = "config.yaml") -> dict:
     env_encryption_key = os.getenv("ENCRYPTION_KEY")
     if env_encryption_key:
         config["security"]["encryption_key"] = env_encryption_key
+
+    # Platform OAuth credentials from env vars
+    _env_override = [
+        ("x", "client_id", "X_CLIENT_ID"),
+        ("x", "client_secret", "X_CLIENT_SECRET"),
+        ("linkedin", "client_id", "LINKEDIN_CLIENT_ID"),
+        ("linkedin", "client_secret", "LINKEDIN_CLIENT_SECRET"),
+        ("instagram", "app_id", "FACEBOOK_APP_ID"),
+        ("instagram", "app_secret", "FACEBOOK_APP_SECRET"),
+        ("tiktok", "client_key", "TIKTOK_CLIENT_KEY"),
+        ("tiktok", "client_secret", "TIKTOK_CLIENT_SECRET"),
+    ]
+    for platform, key, env_var in _env_override:
+        val = os.getenv(env_var)
+        if val:
+            config["platforms"].setdefault(platform, {})[key] = val
 
     return config
 

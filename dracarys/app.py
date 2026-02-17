@@ -1,6 +1,8 @@
 """Application orchestrator — wires together all components."""
 
+import json
 import logging
+import os
 
 from dracarys.brain.engine import LLMEngine
 from dracarys.brain.intent import IntentClassifier
@@ -8,10 +10,16 @@ from dracarys.brain.voice import VoiceManager
 from dracarys.memory.brand import BrandManager
 from dracarys.memory.analytics import AnalyticsTracker
 from dracarys.memory.store import MemoryStore
+from dracarys.platforms.oauth import OAuthManager
+from dracarys.platforms.x_twitter import XTwitterAdapter
+from dracarys.platforms.linkedin import LinkedInAdapter
+from dracarys.platforms.instagram import InstagramAdapter
+from dracarys.platforms.tiktok import TikTokAdapter
 from dracarys.security.auth import AuthManager
 from dracarys.security.encryption import CredentialManager
 from dracarys.skills.content_writer import ContentWriter
 from dracarys.utils.config import load_config
+from dracarys.utils.media import optimize_image_for_platform
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +36,12 @@ class Dracarys:
         self.credentials = CredentialManager(
             key=self.config.get("security", {}).get("encryption_key")
         )
+
+        # OAuth
+        callback_url = self.config.get("oauth", {}).get(
+            "callback_base_url", "http://localhost:8080"
+        )
+        self.oauth_manager = OAuthManager(callback_base_url=callback_url)
 
         # Brain
         self.brand_manager = BrandManager(self.store)
@@ -46,42 +60,99 @@ class Dracarys:
             allowed_users=self.config.get("security", {}).get("allowed_telegram_users"),
         )
 
+        # Platform adapters
+        self.platform_adapters = self._init_platform_adapters()
+
+    def _init_platform_adapters(self) -> dict:
+        """Initialize platform adapters from config."""
+        adapters = {}
+        platform_config = self.config.get("platforms", {})
+
+        # X (Twitter)
+        x_conf = platform_config.get("x", {})
+        x_client_id = x_conf.get("client_id") or os.getenv("X_CLIENT_ID", "")
+        x_client_secret = x_conf.get("client_secret") or os.getenv("X_CLIENT_SECRET", "")
+        if x_client_id:
+            adapters["x"] = XTwitterAdapter(client_id=x_client_id, client_secret=x_client_secret)
+            logger.info("X (Twitter) adapter initialized")
+
+        # LinkedIn
+        li_conf = platform_config.get("linkedin", {})
+        li_client_id = li_conf.get("client_id") or os.getenv("LINKEDIN_CLIENT_ID", "")
+        li_client_secret = li_conf.get("client_secret") or os.getenv("LINKEDIN_CLIENT_SECRET", "")
+        if li_client_id:
+            adapters["linkedin"] = LinkedInAdapter(client_id=li_client_id, client_secret=li_client_secret)
+            logger.info("LinkedIn adapter initialized")
+
+        # Instagram
+        ig_conf = platform_config.get("instagram", {})
+        ig_app_id = ig_conf.get("app_id") or os.getenv("FACEBOOK_APP_ID", "")
+        ig_app_secret = ig_conf.get("app_secret") or os.getenv("FACEBOOK_APP_SECRET", "")
+        if ig_app_id:
+            adapters["instagram"] = InstagramAdapter(app_id=ig_app_id, app_secret=ig_app_secret)
+            logger.info("Instagram adapter initialized")
+
+        # TikTok
+        tt_conf = platform_config.get("tiktok", {})
+        tt_client_key = tt_conf.get("client_key") or os.getenv("TIKTOK_CLIENT_KEY", "")
+        tt_client_secret = tt_conf.get("client_secret") or os.getenv("TIKTOK_CLIENT_SECRET", "")
+        if tt_client_key:
+            adapters["tiktok"] = TikTokAdapter(client_key=tt_client_key, client_secret=tt_client_secret)
+            logger.info("TikTok adapter initialized")
+
+        return adapters
+
     async def initialize(self):
         """Initialize all async components."""
         await self.store.initialize()
         await self.auth.initialize()
-        logger.info("Dracarys initialized")
+
+        # Load stored credentials for connected platforms
+        await self._load_platform_credentials()
+
+        logger.info("Dracarys initialized with %d platform adapters", len(self.platform_adapters))
+
+    async def _load_platform_credentials(self):
+        """Load and authenticate stored platform credentials."""
+        stored_platforms = await self.store.get_active_platforms()
+        for p in stored_platforms:
+            platform = p["platform"]
+            adapter = self.platform_adapters.get(platform)
+            if not adapter:
+                continue
+            try:
+                creds_json = self.credentials.decrypt(p["credentials"])
+                creds = json.loads(creds_json)
+                ok = await adapter.authenticate(creds)
+                if ok:
+                    logger.info("Platform %s: credentials loaded and authenticated", platform)
+                else:
+                    logger.warning("Platform %s: credentials loaded but authentication failed", platform)
+            except Exception:
+                logger.exception("Failed to load credentials for %s", platform)
 
     async def shutdown(self):
         """Clean shutdown."""
         await self.store.close()
         logger.info("Dracarys shut down")
 
+    # --- Connected platforms helper ---
+
+    async def get_connected_platforms(self) -> list[str]:
+        """Return list of platform names that are connected and authenticated."""
+        stored = await self.store.get_active_platforms()
+        return [p["platform"] for p in stored if p["platform"] in self.platform_adapters]
+
+    # --- Message handling ---
+
     async def handle_message(self, user_id: int, text: str, images: list[str] | None = None) -> dict:
-        """Process a user message and return the response.
-
-        This is the main entry point for the Telegram gateway to call.
-
-        Returns:
-            {
-                "type": "drafts" | "text" | "error",
-                "content": str | dict,
-                "drafts": dict | None,  # per-platform drafts if type is "drafts"
-            }
-        """
-        # Auth check
+        """Process a user message and return the response."""
         if not self.auth.is_authorized(user_id):
             return {"type": "error", "content": "Unauthorized. This dragon doesn't know you."}
 
-        # Store conversation
         await self.store.add_message("user", text)
 
-        # Classify intent
         intent = self.intent_classifier.classify_simple(text)
-
-        # If images are attached, treat as a post regardless of text intent
-        if images:
-            intent = intent  # Could override to POST, but let classifier decide
 
         brand = await self.brand_manager.get_profile()
 
@@ -117,7 +188,6 @@ class Dracarys:
             return {"type": "error", "content": f"Failed to generate content: {result['message']}"}
 
     async def _handle_question(self, text: str, brand: dict | None) -> dict:
-        """Answer a question about performance or strategy."""
         summary = await self.analytics.get_summary()
         from dracarys.brain.prompts import SYSTEM_PROMPT
         response = await self.engine.generate(
@@ -128,7 +198,6 @@ class Dracarys:
         return {"type": "text", "content": response}
 
     async def _handle_auto(self, text: str) -> dict:
-        """Enable auto-post mode."""
         await self.store.set_preference("approval_mode", "auto")
         response = (
             "Got it. I'll post daily across all platforms using your "
@@ -140,7 +209,6 @@ class Dracarys:
         return {"type": "text", "content": response}
 
     async def _handle_chat(self, text: str, brand: dict | None) -> dict:
-        """General conversation."""
         from dracarys.brain.prompts import SYSTEM_PROMPT
         history = await self.store.get_conversation_history(limit=10)
         history_text = "\n".join(f"{m['role']}: {m['content']}" for m in history)
@@ -151,6 +219,65 @@ class Dracarys:
         )
         await self.store.add_message("assistant", response)
         return {"type": "text", "content": response}
+
+    # --- Publishing ---
+
+    async def publish_to_platforms(self, drafts: dict, media_path: str | None = None) -> dict:
+        """Publish approved drafts to all connected platforms.
+
+        Returns per-platform results.
+        """
+        connected = await self.get_connected_platforms()
+        results = {}
+
+        for platform, content in drafts.items():
+            if platform == "raw":
+                continue
+
+            adapter = self.platform_adapters.get(platform)
+            if not adapter or platform not in connected:
+                # Store as draft but don't publish
+                post_id = await self.store.save_post(
+                    platform=platform, content=content,
+                    media_path=media_path, status="draft",
+                )
+                results[platform] = {"status": "draft", "message": "Platform not connected"}
+                continue
+
+            # Optimize media for this platform if we have an image
+            optimized_media = None
+            if media_path:
+                try:
+                    optimized_media = optimize_image_for_platform(media_path, platform)
+                except Exception:
+                    logger.exception("Image optimization failed for %s", platform)
+                    optimized_media = media_path
+
+            # Post through the adapter
+            try:
+                if optimized_media:
+                    result = await adapter.post_image(content, optimized_media)
+                else:
+                    result = await adapter.post_text(content)
+
+                # Save to database
+                status = "posted" if result.get("status") == "posted" else "failed"
+                post_id = await self.store.save_post(
+                    platform=platform, content=content,
+                    media_path=media_path, status=status,
+                )
+
+                results[platform] = result
+                logger.info("Published to %s: %s", platform, result.get("status"))
+            except Exception as e:
+                logger.exception("Failed to publish to %s", platform)
+                await self.store.save_post(
+                    platform=platform, content=content,
+                    media_path=media_path, status="failed",
+                )
+                results[platform] = {"status": "error", "message": str(e)}
+
+        return results
 
     def _format_drafts(self, drafts: dict) -> str:
         """Format multi-platform drafts for display in Telegram."""

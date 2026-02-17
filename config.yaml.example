@@ -12,15 +12,28 @@ llm:
   api_key: ""                 # Only needed for cloud providers
   base_url: "http://ollama:11434"  # Ollama default in Docker
 
+# OAuth callback URL — set this to your public URL if deployed on a VPS
+# For local development, http://localhost:8080 is fine
+oauth:
+  callback_base_url: "http://localhost:8080"
+
 platforms:
   x:
     enabled: false
+    client_id: ""       # X Developer Portal -> OAuth 2.0 Client ID
+    client_secret: ""   # X Developer Portal -> OAuth 2.0 Client Secret
   linkedin:
     enabled: false
+    client_id: ""       # LinkedIn Developer Portal -> Client ID
+    client_secret: ""   # LinkedIn Developer Portal -> Client Secret
   instagram:
     enabled: false
+    app_id: ""          # Meta Developer Portal -> App ID
+    app_secret: ""      # Meta Developer Portal -> App Secret
   tiktok:
     enabled: false
+    client_key: ""      # TikTok Developer Portal -> Client Key
+    client_secret: ""   # TikTok Developer Portal -> Client Secret
 
 preferences:
   approval_mode: "always"     # always | auto | smart

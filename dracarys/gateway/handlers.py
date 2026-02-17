@@ -30,7 +30,6 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     result = await app.handle_message(user_id, text)
 
     if result["type"] == "drafts":
-        # Store drafts for approval flow
         context.user_data["pending_drafts"] = result.get("drafts", {})
         await update.message.reply_text(
             result["content"],
@@ -98,35 +97,62 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def _publish_drafts(update: Update, context: ContextTypes.DEFAULT_TYPE, drafts: dict):
-    """Publish approved drafts to all platforms."""
+    """Publish approved drafts to all connected platforms."""
     app: Dracarys = context.bot_data["app"]
     media_path = context.user_data.get("pending_media")
 
-    # Save posts to database with 'posted' status
-    # (actual platform posting is Week 2)
-    posted_platforms = []
-    for platform, content in drafts.items():
-        if platform == "raw":
-            continue
-        post_id = await app.store.save_post(
-            platform=platform,
-            content=content,
-            media_path=media_path,
-            status="posted",
-        )
-        posted_platforms.append(platform)
+    # Show a "posting..." message
+    if update.callback_query:
+        await update.callback_query.edit_message_text("Posting to your platforms...")
+    else:
+        status_msg = await update.message.reply_text("Posting to your platforms...")
+
+    # Publish through real adapters
+    results = await app.publish_to_platforms(drafts, media_path)
 
     # Clear pending state
     context.user_data.pop("pending_drafts", None)
     context.user_data.pop("pending_media", None)
 
-    if posted_platforms:
-        platforms_str = ", ".join(posted_platforms)
-        reply = f"Done. Content saved for: {platforms_str}.\n(Platform publishing coming in Week 2 — posts are stored and ready.)"
-    else:
-        reply = "No platforms to post to."
+    # Build result message
+    lines = []
+    posted = []
+    saved = []
+    failed = []
+
+    for platform, result in results.items():
+        status = result.get("status", "unknown")
+        if status == "posted":
+            posted.append(platform)
+        elif status == "draft":
+            saved.append(platform)
+        else:
+            failed.append(platform)
+
+    if posted:
+        lines.append(f"Posted to: {', '.join(posted)}")
+    if saved:
+        lines.append(f"Saved as draft (not connected): {', '.join(saved)}")
+    if failed:
+        lines.append(f"Failed: {', '.join(failed)}")
+
+    if not results:
+        # No adapters at all — just save to DB
+        for platform, content in drafts.items():
+            if platform == "raw":
+                continue
+            await app.store.save_post(
+                platform=platform, content=content,
+                media_path=media_path, status="draft",
+            )
+        lines.append("Drafts saved. Connect your platforms to start posting (/start).")
+
+    reply = "Done. " + " | ".join(lines) if lines else "Done."
 
     if update.callback_query:
-        await update.callback_query.edit_message_text(reply)
+        try:
+            await update.callback_query.edit_message_text(reply)
+        except Exception:
+            await context.bot.send_message(update.effective_chat.id, reply)
     else:
         await update.message.reply_text(reply)
