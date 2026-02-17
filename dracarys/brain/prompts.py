@@ -73,6 +73,7 @@ INTENT_CLASSIFICATION_PROMPT = """Classify the user's message into one of these 
 - SETTINGS: User wants to change preferences, connect platforms, or modify setup
 - CHAT: General conversation, greetings, or unclear intent
 - AUTO: User wants to enable auto-post mode ("handle everything", "you take over")
+- IMAGE_GENERATE: User wants to generate/create/draw an AI image ("generate an image of...", "create a picture of...")
 
 Respond with ONLY the category name, nothing else."""
 

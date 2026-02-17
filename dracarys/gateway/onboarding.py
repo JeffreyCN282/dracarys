@@ -3,7 +3,7 @@
 State machine:
 START -> GREETING -> BRAND_NAME -> BRAND_DESCRIPTION ->
 PLATFORM_X -> PLATFORM_LINKEDIN -> PLATFORM_INSTAGRAM -> PLATFORM_TIKTOK ->
-VOICE_EXAMPLES -> READY
+VOICE_EXAMPLES -> PREFERENCES_APPROVAL -> PREFERENCES_TIMES -> READY
 
 Each platform step sends an OAuth link and waits for the callback,
 or the user can skip with an inline button.
@@ -41,7 +41,9 @@ class OnboardingState(int, Enum):
     PLATFORM_TIKTOK = 8
     PLATFORM_TIKTOK_WAIT = 9
     VOICE_EXAMPLES = 10
-    READY = 11
+    PREFERENCES_APPROVAL = 11
+    PREFERENCES_TIMES = 12
+    READY = 13
 
 
 def _connect_skip_keyboard(platform: str) -> InlineKeyboardMarkup:
@@ -50,6 +52,14 @@ def _connect_skip_keyboard(platform: str) -> InlineKeyboardMarkup:
             InlineKeyboardButton("Connect", callback_data=f"onboard:connect:{platform}"),
             InlineKeyboardButton("Skip", callback_data=f"onboard:skip:{platform}"),
         ]
+    ])
+
+
+def _approval_mode_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("Always ask first", callback_data="onboard:approval:always")],
+        [InlineKeyboardButton("Auto-post (no approval)", callback_data="onboard:approval:auto")],
+        [InlineKeyboardButton("Smart (ask for first week, then auto)", callback_data="onboard:approval:smart")],
     ])
 
 
@@ -63,11 +73,16 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> i
 
     await app.auth.auto_authorize_first_user(user_id)
 
+    # Store chat ID for proactive messaging (scheduler, summaries)
+    chat_id = update.effective_chat.id
+    await app.store.set_preference("telegram_chat_id", str(chat_id))
+
     brand = await app.brand_manager.get_profile()
     if brand:
         await update.message.reply_text(
             f"Welcome back! I remember you — {brand['name']}. "
-            "Send me a photo, tell me what's happening, or just say \"post something\"."
+            "Send me a photo, tell me what's happening, or just say \"post something\".\n\n"
+            "Commands: /status /autopost /analytics /scheduled"
         )
         return ConversationHandler.END
 
@@ -96,9 +111,10 @@ async def receive_brand_description(update: Update, context: ContextTypes.DEFAUL
     await app.brand_manager.setup_brand(name, description)
 
     await update.message.reply_text(
+        "Love it. I already have ideas.\n\n"
         "Now let's connect your social accounts. We'll start with X (Twitter).\n\n"
         "You'll need a developer account with X to connect. If you don't have one, "
-        "you can skip and come back later.",
+        "no worries — skip and come back later.",
         reply_markup=_connect_skip_keyboard("x"),
     )
     return OnboardingState.PLATFORM_X
@@ -109,7 +125,7 @@ async def receive_brand_description(update: Update, context: ContextTypes.DEFAUL
 async def platform_x_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     query = update.callback_query
     await query.answer()
-    action = query.data  # "onboard:connect:x" or "onboard:skip:x"
+    action = query.data
 
     if "skip" in action:
         await query.edit_message_text(
@@ -119,14 +135,13 @@ async def platform_x_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         )
         return OnboardingState.PLATFORM_LINKEDIN
 
-    # Connect X
     from dracarys.app import Dracarys
     app: Dracarys = context.bot_data["app"]
 
     if not app.platform_adapters.get("x"):
         await query.edit_message_text(
-            "X adapter is not configured (missing client ID/secret in config). "
-            "Skipping for now.\n\nNext up: LinkedIn.",
+            "X adapter is not configured (missing client ID/secret). "
+            "Skipping for now — you can set it up later.\n\nNext up: LinkedIn.",
             reply_markup=_connect_skip_keyboard("linkedin"),
         )
         return OnboardingState.PLATFORM_LINKEDIN
@@ -141,7 +156,6 @@ async def platform_x_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         "Waiting for you..."
     )
 
-    # Wait for OAuth callback in the background
     asyncio.create_task(_wait_for_platform_auth(
         update, context, "x", state, OnboardingState.PLATFORM_LINKEDIN
     ))
@@ -149,7 +163,6 @@ async def platform_x_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 async def platform_x_wait(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """While waiting for OAuth, any text message just reminds the user."""
     await update.message.reply_text(
         "Still waiting for you to authorize X in your browser. "
         "Tap the link above, or say /skip to skip this platform."
@@ -260,26 +273,16 @@ async def platform_tiktok_callback(update: Update, context: ContextTypes.DEFAULT
     action = query.data
 
     if "skip" in action:
-        await query.edit_message_text(
-            "Skipped TikTok. No worries — you can always connect it later.\n\n"
-            "Now, if you have any example posts you've done before that you liked, "
-            "send them to me (paste the text). This helps me learn your voice.\n\n"
-            "Send as many as you want, then say \"done\". Or say \"skip\" to skip."
-        )
-        context.user_data["voice_examples"] = []
-        return OnboardingState.VOICE_EXAMPLES
+        return await _transition_to_voice(query, context)
 
     from dracarys.app import Dracarys
     app: Dracarys = context.bot_data["app"]
 
     if not app.platform_adapters.get("tiktok"):
         await query.edit_message_text(
-            "TikTok adapter is not configured. Skipping.\n\n"
-            "Now let's learn your voice. Send me example posts you've liked, "
-            "then say \"done\". Or say \"skip\"."
+            "TikTok adapter is not configured. Skipping."
         )
-        context.user_data["voice_examples"] = []
-        return OnboardingState.VOICE_EXAMPLES
+        return await _transition_to_voice(query, context, already_edited=True)
 
     adapter = app.platform_adapters["tiktok"]
     auth_url, state = adapter.get_auth_url(app.oauth_manager)
@@ -291,7 +294,7 @@ async def platform_tiktok_callback(update: Update, context: ContextTypes.DEFAULT
     )
 
     asyncio.create_task(_wait_for_platform_auth(
-        update, context, "tiktok", state, None  # Last platform, goes to voice
+        update, context, "tiktok", state, None
     ))
     return OnboardingState.PLATFORM_TIKTOK_WAIT
 
@@ -301,6 +304,23 @@ async def platform_tiktok_wait(update: Update, context: ContextTypes.DEFAULT_TYP
         "Still waiting for TikTok authorization. Tap the link above, or say /skip."
     )
     return OnboardingState.PLATFORM_TIKTOK_WAIT
+
+
+async def _transition_to_voice(query, context, already_edited=False):
+    """Shared transition from TikTok (skip or not configured) to voice examples."""
+    msg = (
+        "Now, send me some example posts you've done before that you liked "
+        "(just paste the text). This helps me learn your voice.\n\n"
+        "Send as many as you want, then say \"done\". Or say \"skip\" to skip."
+    )
+    context.user_data["voice_examples"] = []
+    if already_edited:
+        await query.message.reply_text(msg)
+    else:
+        await query.edit_message_text(
+            "Skipped TikTok. No worries — you can always connect it later.\n\n" + msg
+        )
+    return OnboardingState.VOICE_EXAMPLES
 
 
 # ---- Voice Learning ----
@@ -316,17 +336,24 @@ async def receive_voice_example(update: Update, context: ContextTypes.DEFAULT_TY
             voice_attrs = await app.voice_manager.learn_from_examples(examples)
             tone = voice_attrs.get("tone", "your unique style")
             await update.message.reply_text(
-                f"I've learned your voice — {tone}.\n\n"
-                "I'm ready. Send me a photo, tell me what's happening, "
-                "or just say \"post something\" and I'll make it happen."
+                f"Got it — I can see your style: {tone}.\n\n"
+                "One more thing before we're done."
             )
         else:
             await update.message.reply_text(
                 "No worries — I'll learn your voice as we go.\n\n"
-                "I'm ready. Send me a photo, tell me what's happening, "
-                "or just say \"post something\" and I'll make it happen."
+                "One more thing before we're done."
             )
-        return ConversationHandler.END
+
+        # Transition to preferences
+        await update.message.reply_text(
+            "How do you want me to handle posting?\n\n"
+            "\"Always ask\" = I'll show you previews and wait for approval.\n"
+            "\"Auto-post\" = I post without asking (you can review later).\n"
+            "\"Smart\" = I ask for the first week, then go auto once I learn your taste.",
+            reply_markup=_approval_mode_keyboard(),
+        )
+        return OnboardingState.PREFERENCES_APPROVAL
 
     context.user_data.setdefault("voice_examples", []).append(update.message.text)
     count = len(context.user_data["voice_examples"])
@@ -337,16 +364,116 @@ async def receive_voice_example(update: Update, context: ContextTypes.DEFAULT_TY
     return OnboardingState.VOICE_EXAMPLES
 
 
+# ---- Preferences ----
+
+async def preferences_approval_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Handle approval mode selection."""
+    from dracarys.app import Dracarys
+    app: Dracarys = context.bot_data["app"]
+    query = update.callback_query
+    await query.answer()
+
+    mode = query.data.split(":")[-1]  # "always", "auto", or "smart"
+    await app.store.set_preference("approval_mode", mode)
+
+    mode_labels = {
+        "always": "Always ask before posting",
+        "auto": "Auto-post without asking",
+        "smart": "Smart mode (ask first week, then auto)",
+    }
+    label = mode_labels.get(mode, mode)
+
+    await query.edit_message_text(
+        f"Set to: {label}.\n\n"
+        "Last question — what times work best for posting? "
+        "Send me up to 3 times in 24h format, separated by commas.\n\n"
+        "Example: 10:00, 14:00, 18:00\n\n"
+        "Or say \"default\" to use 10am, 2pm, 6pm."
+    )
+    return OnboardingState.PREFERENCES_TIMES
+
+
+async def preferences_times(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Handle posting times preference."""
+    from dracarys.app import Dracarys
+    app: Dracarys = context.bot_data["app"]
+    text = update.message.text.strip().lower()
+
+    if text == "default":
+        times = ["10:00", "14:00", "18:00"]
+    else:
+        # Parse comma-separated times
+        parts = [t.strip() for t in text.replace(";", ",").split(",")]
+        times = []
+        for part in parts:
+            # Accept formats: "10:00", "10", "10am", "2pm"
+            part = part.strip()
+            if not part:
+                continue
+            if "am" in part or "pm" in part:
+                is_pm = "pm" in part
+                num = part.replace("am", "").replace("pm", "").strip().split(":")[0]
+                hour = int(num)
+                if is_pm and hour < 12:
+                    hour += 12
+                if not is_pm and hour == 12:
+                    hour = 0
+                times.append(f"{hour:02d}:00")
+            elif ":" in part:
+                times.append(part)
+            else:
+                try:
+                    hour = int(part)
+                    times.append(f"{hour:02d}:00")
+                except ValueError:
+                    pass
+
+        if not times:
+            times = ["10:00", "14:00", "18:00"]
+
+    await app.store.set_preference("posting_times", json.dumps(times))
+
+    times_display = ", ".join(times)
+
+    # Final ready message
+    connected = await app.get_connected_platforms()
+    platform_labels = {
+        "x": "X (Twitter)", "linkedin": "LinkedIn",
+        "instagram": "Instagram", "tiktok": "TikTok",
+    }
+
+    lines = [f"Posting times set to: {times_display}\n"]
+
+    if connected:
+        connected_names = [platform_labels.get(p, p) for p in connected]
+        lines.append(f"Connected platforms: {', '.join(connected_names)}")
+    else:
+        lines.append("No platforms connected yet — use /start to connect them anytime.")
+
+    lines.append(
+        "\nSetup complete! Here's what you can do:\n"
+        "- Send me a photo or text to create posts\n"
+        "- Say \"generate an image of...\" for AI images\n"
+        "- Say \"schedule this for tomorrow at 10am\"\n"
+        "- Say \"handle everything\" for auto-post mode\n"
+        "- /analytics for performance insights\n"
+        "- /autopost to toggle auto-post\n"
+        "- /status to check connections\n\n"
+        "I'm ready. Send me something and let's make it happen."
+    )
+
+    await update.message.reply_text("\n".join(lines))
+    return ConversationHandler.END
+
+
 # ---- Skip command (works in any platform wait state) ----
 
 async def skip_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Handle /skip during platform connection — move to next platform."""
-    # Determine which state we're in and advance accordingly
-    # The ConversationHandler tracks the state, so we just send the next prompt
+    """Handle /skip during platform connection — move to voice examples."""
     await update.message.reply_text(
         "Skipped. Moving on.\n\n"
-        "If you have any example posts you've liked, send them now. "
-        "Or say \"done\" to finish setup.",
+        "Send me example posts you've liked to help me learn your voice. "
+        "Or say \"done\" to skip this step.",
     )
     context.user_data.setdefault("voice_examples", [])
     return OnboardingState.VOICE_EXAMPLES
@@ -356,7 +483,7 @@ async def skip_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> in
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await update.message.reply_text(
-        "Onboarding cancelled. Send /start whenever you're ready."
+        "Onboarding cancelled. Send /start whenever you're ready to try again."
     )
     return ConversationHandler.END
 
@@ -370,11 +497,7 @@ async def _wait_for_platform_auth(
     state: str,
     next_state_hint,
 ):
-    """Background task: wait for OAuth callback, exchange code, store credentials.
-
-    This runs as an asyncio task so the conversation isn't blocked.
-    When the callback arrives, it sends a confirmation message to the user.
-    """
+    """Background task: wait for OAuth callback, exchange code, store credentials."""
     from dracarys.app import Dracarys
     app: Dracarys = context.bot_data["app"]
 
@@ -392,7 +515,6 @@ async def _wait_for_platform_auth(
         )
         return
 
-    # Exchange the auth code for tokens
     try:
         adapter = app.platform_adapters[platform]
         code = result["code"]
@@ -400,21 +522,17 @@ async def _wait_for_platform_auth(
 
         if platform == "x":
             tokens = await adapter.exchange_code(code, result.get("code_verifier", ""), redirect_uri)
-        elif platform == "linkedin":
-            tokens = await adapter.exchange_code(code, redirect_uri)
-        elif platform == "instagram":
-            tokens = await adapter.exchange_code(code, redirect_uri)
-        elif platform == "tiktok":
-            tokens = await adapter.exchange_code(code, redirect_uri)
         else:
-            tokens = {}
+            tokens = await adapter.exchange_code(code, redirect_uri)
 
-        # Encrypt and store credentials
         creds_json = json.dumps(tokens)
         encrypted = app.credentials.encrypt(creds_json)
         await app.store.save_platform(platform, encrypted)
 
-        platform_labels = {"x": "X (Twitter)", "linkedin": "LinkedIn", "instagram": "Instagram", "tiktok": "TikTok"}
+        platform_labels = {
+            "x": "X (Twitter)", "linkedin": "LinkedIn",
+            "instagram": "Instagram", "tiktok": "TikTok",
+        }
         label = platform_labels.get(platform, platform)
         await bot.send_message(chat_id, f"{label} is connected!")
         logger.info("Platform %s connected successfully", platform)
@@ -431,14 +549,12 @@ async def _wait_for_platform_auth(
 # ---- Build ConversationHandler ----
 
 def get_onboarding_handler() -> ConversationHandler:
-    """Build the full onboarding ConversationHandler with platform connections."""
-    # Callback query patterns for each platform
+    """Build the full onboarding ConversationHandler."""
     x_pattern = r"^onboard:(connect|skip):x$"
     linkedin_pattern = r"^onboard:(connect|skip):linkedin$"
     instagram_pattern = r"^onboard:(connect|skip):instagram$"
     tiktok_pattern = r"^onboard:(connect|skip):tiktok$"
-
-    text_not_command = MessageHandler(filters.TEXT & ~filters.COMMAND, None)
+    approval_pattern = r"^onboard:approval:(always|auto|smart)$"
 
     return ConversationHandler(
         entry_points=[CommandHandler("start", start_command)],
@@ -449,14 +565,12 @@ def get_onboarding_handler() -> ConversationHandler:
             OnboardingState.BRAND_DESCRIPTION: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_brand_description),
             ],
-            # Platform connection states
             OnboardingState.PLATFORM_X: [
                 CallbackQueryHandler(platform_x_callback, pattern=x_pattern),
             ],
             OnboardingState.PLATFORM_X_WAIT: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, platform_x_wait),
                 CommandHandler("skip", skip_command),
-                # Also handle the LinkedIn connect/skip if OAuth completes and message arrives
                 CallbackQueryHandler(platform_linkedin_callback, pattern=linkedin_pattern),
             ],
             OnboardingState.PLATFORM_LINKEDIN: [
@@ -482,9 +596,14 @@ def get_onboarding_handler() -> ConversationHandler:
                 MessageHandler(filters.TEXT & ~filters.COMMAND, platform_tiktok_wait),
                 CommandHandler("skip", skip_command),
             ],
-            # Voice learning
             OnboardingState.VOICE_EXAMPLES: [
                 MessageHandler(filters.TEXT & ~filters.COMMAND, receive_voice_example),
+            ],
+            OnboardingState.PREFERENCES_APPROVAL: [
+                CallbackQueryHandler(preferences_approval_callback, pattern=approval_pattern),
+            ],
+            OnboardingState.PREFERENCES_TIMES: [
+                MessageHandler(filters.TEXT & ~filters.COMMAND, preferences_times),
             ],
         },
         fallbacks=[

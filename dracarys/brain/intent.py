@@ -16,6 +16,7 @@ class Intent(str, Enum):
     SETTINGS = "SETTINGS"
     CHAT = "CHAT"
     AUTO = "AUTO"
+    IMAGE_GENERATE = "IMAGE_GENERATE"
 
 
 class IntentClassifier:
@@ -65,11 +66,21 @@ class IntentClassifier:
             "connect", "disconnect", "settings", "preference",
             "change", "update", "timezone", "approval",
         ]
+        image_generate_signals = [
+            "generate an image", "create an image", "make an image",
+            "generate a picture", "create a picture", "make a picture",
+            "draw", "design an image", "ai image", "generate art",
+            "create a visual", "make a graphic",
+        ]
         auto_signals = [
             "handle everything", "auto", "take over",
             "heads down", "you decide", "fire at will",
             "autopilot",
         ]
+
+        for signal in image_generate_signals:
+            if signal in lower:
+                return Intent.IMAGE_GENERATE
 
         for signal in auto_signals:
             if signal in lower:

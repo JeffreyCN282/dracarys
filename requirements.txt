@@ -27,3 +27,8 @@ python-dotenv>=1.0
 aiofiles>=23.0
 uvicorn>=0.30
 fastapi>=0.115
+
+# Image Generation (optional — install for local AI image generation)
+# pip install diffusers torch
+# diffusers>=0.30
+# torch>=2.0

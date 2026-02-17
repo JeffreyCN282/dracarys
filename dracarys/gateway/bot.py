@@ -39,7 +39,7 @@ async def connect_command(update, context):
 
 
 async def status_command(update, context):
-    """Handle /status — show connected platforms."""
+    """Handle /status — show connected platforms and auto-post state."""
     app: Dracarys = context.bot_data["app"]
     connected = await app.get_connected_platforms()
     all_platforms = ["x", "linkedin", "instagram", "tiktok"]
@@ -54,6 +54,81 @@ async def status_command(update, context):
             lines.append(f"  {label}: Configured but not connected")
         else:
             lines.append(f"  {label}: Not configured")
+
+    auto_on = await app.scheduler.is_auto_post_enabled()
+    lines.append(f"\nAuto-post: {'ON' if auto_on else 'OFF'}")
+
+    pending = app.scheduler.get_pending_jobs()
+    if pending:
+        lines.append(f"Scheduled posts: {len(pending)}")
+
+    await update.message.reply_text("\n".join(lines))
+
+
+async def autopost_command(update, context):
+    """Handle /autopost — toggle auto-post mode."""
+    app: Dracarys = context.bot_data["app"]
+
+    is_on = await app.scheduler.is_auto_post_enabled()
+
+    if is_on:
+        await app.scheduler.disable_auto_post()
+        await update.message.reply_text(
+            "Auto-post mode is now OFF. I'll wait for your instructions before posting."
+        )
+    else:
+        tz = app.config.get("preferences", {}).get("timezone", "America/Chicago")
+        # Store the chat ID for proactive messaging
+        chat_id = update.effective_chat.id
+        await app.store.set_preference("telegram_chat_id", str(chat_id))
+        app.scheduler.wire(app, bot=context.bot, chat_id=chat_id)
+        await app.scheduler.enable_auto_post(timezone=tz)
+        prefs = app.config.get("preferences", {})
+        times = ", ".join(prefs.get("posting_times", ["10:00", "14:00", "18:00"]))
+        await update.message.reply_text(
+            f"Auto-post mode is now ON.\n\n"
+            f"I'll generate content daily and post at: {times} ({tz}).\n"
+            f"I'll send you a summary each evening at 9 PM.\n\n"
+            f"Say /autopost again to turn it off."
+        )
+
+
+async def analytics_command(update, context):
+    """Handle /analytics — show performance summary."""
+    app: Dracarys = context.bot_data["app"]
+    await update.message.reply_text("Crunching the numbers...")
+
+    result = await app.analytics_reporter.execute({
+        "question": "Give me a full overview of my recent social media performance.",
+        "days": 7,
+        "poll_first": True,
+    })
+
+    if result["status"] == "success":
+        await update.message.reply_text(result["result"])
+    else:
+        # Fallback to raw data
+        summary = await app.analytics.get_detailed_analytics(days=7)
+        await update.message.reply_text(summary)
+
+
+async def scheduled_command(update, context):
+    """Handle /scheduled — show pending scheduled posts."""
+    app: Dracarys = context.bot_data["app"]
+    jobs = app.scheduler.get_pending_jobs()
+
+    if not jobs:
+        await update.message.reply_text("No scheduled posts pending.")
+        return
+
+    lines = [f"Scheduled posts ({len(jobs)}):\n"]
+    for job in jobs:
+        args = job.get("args", [])
+        platform = args[1] if len(args) > 1 else "?"
+        content_preview = (args[2][:60] + "...") if len(args) > 2 and len(args[2]) > 60 else (args[2] if len(args) > 2 else "")
+        lines.append(f"  {platform} @ {job['next_run']}")
+        if content_preview:
+            lines.append(f"    {content_preview}")
 
     await update.message.reply_text("\n".join(lines))
 
@@ -90,6 +165,9 @@ async def run_bot(dracarys_app: Dracarys):
     # 2. Utility commands
     application.add_handler(CommandHandler("connect", connect_command))
     application.add_handler(CommandHandler("status", status_command))
+    application.add_handler(CommandHandler("autopost", autopost_command))
+    application.add_handler(CommandHandler("analytics", analytics_command))
+    application.add_handler(CommandHandler("scheduled", scheduled_command))
 
     # 3. Callback queries (inline button presses — approval flow)
     application.add_handler(CallbackQueryHandler(handle_callback))
@@ -105,6 +183,13 @@ async def run_bot(dracarys_app: Dracarys):
     await application.initialize()
     await application.start()
     await application.updater.start_polling(drop_pending_updates=True)
+
+    # Wire Telegram bot into the scheduler for proactive messaging
+    chat_id_str = await dracarys_app.store.get_preference("telegram_chat_id")
+    if chat_id_str:
+        dracarys_app.scheduler.wire(
+            dracarys_app, bot=application.bot, chat_id=int(chat_id_str)
+        )
 
     logger.info("Dracarys is listening. Say the word.")
 

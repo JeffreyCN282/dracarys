@@ -2,6 +2,8 @@
 
 import logging
 import os
+import re
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from telegram import Update
@@ -15,22 +17,96 @@ logger = logging.getLogger(__name__)
 MEDIA_DIR = "data/media"
 
 
+def _parse_schedule_time(text: str) -> datetime | None:
+    """Extract a scheduling time from user text. Returns UTC datetime or None."""
+    lower = text.lower()
+    now = datetime.utcnow()
+
+    # "tomorrow at 10am" / "tomorrow at 2pm" / "tomorrow 10:00"
+    m = re.search(r'tomorrow\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?', lower)
+    if m:
+        hour = int(m.group(1))
+        minute = int(m.group(2)) if m.group(2) else 0
+        if m.group(3) == "pm" and hour < 12:
+            hour += 12
+        if m.group(3) == "am" and hour == 12:
+            hour = 0
+        tomorrow = now.date() + timedelta(days=1)
+        return datetime.combine(tomorrow, datetime.min.time().replace(hour=hour, minute=minute))
+
+    # "in N hours"
+    m = re.search(r'in\s+(\d+)\s+hours?', lower)
+    if m:
+        return now + timedelta(hours=int(m.group(1)))
+
+    # "at 10am" / "at 14:00" (today or tomorrow if past)
+    m = re.search(r'(?:at|for)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?', lower)
+    if m:
+        hour = int(m.group(1))
+        minute = int(m.group(2)) if m.group(2) else 0
+        if m.group(3) == "pm" and hour < 12:
+            hour += 12
+        if m.group(3) == "am" and hour == 12:
+            hour = 0
+        target = datetime.combine(now.date(), datetime.min.time().replace(hour=hour, minute=minute))
+        if target <= now:
+            target += timedelta(days=1)
+        return target
+
+    # "next week" — same day next week, 10am
+    if "next week" in lower:
+        return datetime.combine(now.date() + timedelta(weeks=1), datetime.min.time().replace(hour=10))
+
+    return None
+
+
+async def _ensure_chat_id(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Store the chat ID and wire Telegram bot into scheduler for proactive messaging."""
+    app: Dracarys = context.bot_data["app"]
+    chat_id = update.effective_chat.id
+    stored = await app.store.get_preference("telegram_chat_id")
+    if not stored or int(stored) != chat_id:
+        await app.store.set_preference("telegram_chat_id", str(chat_id))
+        app.scheduler.wire(app, bot=context.bot, chat_id=chat_id)
+
+
 async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     """Handle incoming text messages."""
     app: Dracarys = context.bot_data["app"]
     user_id = update.effective_user.id
     text = update.message.text
 
+    await _ensure_chat_id(update, context)
+
     # Check for "go" approval shortcut
     pending_drafts = context.user_data.get("pending_drafts")
-    if pending_drafts and text.lower().strip() in ("go", "yes", "post", "send", "do it"):
-        await _publish_drafts(update, context, pending_drafts)
+    pending_mode = context.user_data.get("pending_mode", "post")
+    if pending_drafts and text.lower().strip() in ("go", "yes", "post", "send", "do it", "schedule"):
+        if pending_mode == "schedule":
+            await _schedule_drafts(update, context, pending_drafts)
+        else:
+            await _publish_drafts(update, context, pending_drafts)
         return
 
     result = await app.handle_message(user_id, text)
 
     if result["type"] == "drafts":
         context.user_data["pending_drafts"] = result.get("drafts", {})
+        context.user_data["pending_mode"] = "post"
+        # If an AI-generated image is attached, send it as a preview
+        generated_image = result.get("generated_image")
+        if generated_image and os.path.exists(generated_image):
+            context.user_data["pending_media"] = generated_image
+            with open(generated_image, "rb") as img:
+                await update.message.reply_photo(photo=img, caption="Generated image:")
+        await update.message.reply_text(
+            result["content"],
+            reply_markup=approval_keyboard(),
+        )
+    elif result["type"] == "schedule_drafts":
+        context.user_data["pending_drafts"] = result.get("drafts", {})
+        context.user_data["pending_mode"] = "schedule"
+        context.user_data["schedule_original_message"] = result.get("original_message", "")
         await update.message.reply_text(
             result["content"],
             reply_markup=approval_keyboard(),
@@ -80,8 +156,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith(APPROVE_PREFIX):
         pending_drafts = context.user_data.get("pending_drafts")
+        pending_mode = context.user_data.get("pending_mode", "post")
         if pending_drafts:
-            await _publish_drafts(update, context, pending_drafts)
+            if pending_mode == "schedule":
+                await _schedule_drafts(update, context, pending_drafts)
+            else:
+                await _publish_drafts(update, context, pending_drafts)
         else:
             await query.edit_message_text("No pending drafts to publish.")
 
@@ -93,6 +173,8 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data.startswith(CANCEL_PREFIX):
         context.user_data.pop("pending_drafts", None)
         context.user_data.pop("pending_media", None)
+        context.user_data.pop("pending_mode", None)
+        context.user_data.pop("schedule_original_message", None)
         await query.edit_message_text("Cancelled. The drafts have been discarded.")
 
 
@@ -156,3 +238,58 @@ async def _publish_drafts(update: Update, context: ContextTypes.DEFAULT_TYPE, dr
             await context.bot.send_message(update.effective_chat.id, reply)
     else:
         await update.message.reply_text(reply)
+
+
+async def _schedule_drafts(update: Update, context: ContextTypes.DEFAULT_TYPE, drafts: dict):
+    """Schedule approved drafts for future publication."""
+    app: Dracarys = context.bot_data["app"]
+    media_path = context.user_data.get("pending_media")
+    original_message = context.user_data.get("schedule_original_message", "")
+
+    # Parse the scheduling time from the original message
+    publish_at = _parse_schedule_time(original_message)
+    if not publish_at:
+        # Default: 1 hour from now
+        publish_at = datetime.utcnow() + timedelta(hours=1)
+
+    # Show scheduling message
+    if update.callback_query:
+        await update.callback_query.edit_message_text(
+            f"Scheduling for {publish_at.strftime('%Y-%m-%d %H:%M')} UTC..."
+        )
+    else:
+        await update.message.reply_text(
+            f"Scheduling for {publish_at.strftime('%Y-%m-%d %H:%M')} UTC..."
+        )
+
+    scheduled_count = 0
+    for platform, content in drafts.items():
+        if platform == "raw":
+            continue
+        await app.scheduler.schedule_post(
+            platform=platform,
+            content=content,
+            publish_at=publish_at,
+            media_path=media_path,
+        )
+        scheduled_count += 1
+
+    # Clear pending state
+    context.user_data.pop("pending_drafts", None)
+    context.user_data.pop("pending_media", None)
+    context.user_data.pop("pending_mode", None)
+    context.user_data.pop("schedule_original_message", None)
+
+    reply = (
+        f"Scheduled {scheduled_count} posts for "
+        f"{publish_at.strftime('%Y-%m-%d %H:%M')} UTC. "
+        f"Use /scheduled to see pending posts."
+    )
+
+    try:
+        if update.callback_query:
+            await update.callback_query.edit_message_text(reply)
+        else:
+            await update.message.reply_text(reply)
+    except Exception:
+        await context.bot.send_message(update.effective_chat.id, reply)

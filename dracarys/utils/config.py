@@ -29,6 +29,11 @@ DEFAULT_CONFIG = {
         "instagram": {"enabled": False, "app_id": "", "app_secret": ""},
         "tiktok": {"enabled": False, "client_key": "", "client_secret": ""},
     },
+    "image_generation": {
+        "provider": "local",  # "local" (Stable Diffusion) or "dalle" (OpenAI DALL-E 3)
+        "local_model": "stabilityai/stable-diffusion-2-1",
+        "dalle_model": "dall-e-3",
+    },
     "preferences": {
         "approval_mode": "always",
         "posting_times": ["10:00", "14:00", "18:00"],

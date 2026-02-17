@@ -127,6 +127,36 @@ class MemoryStore:
         rows = await cursor.fetchall()
         return [dict(r) for r in rows]
 
+    async def get_scheduled_posts(self) -> list[dict]:
+        """Get posts with status 'scheduled' that haven't been posted yet."""
+        cursor = await self._db.execute(
+            "SELECT * FROM posts WHERE status = 'scheduled' AND scheduled_for IS NOT NULL "
+            "ORDER BY scheduled_for ASC"
+        )
+        rows = await cursor.fetchall()
+        return [dict(r) for r in rows]
+
+    async def get_posts_since(self, since_iso: str) -> list[dict]:
+        """Get posts created since a given ISO timestamp."""
+        cursor = await self._db.execute(
+            "SELECT * FROM posts WHERE created_at >= ? ORDER BY created_at DESC",
+            (since_iso,),
+        )
+        rows = await cursor.fetchall()
+        return [dict(r) for r in rows]
+
+    async def get_unused_media(self, limit: int = 5) -> list[dict]:
+        """Get media files that haven't been used in any posted content."""
+        cursor = await self._db.execute(
+            "SELECT m.* FROM media m "
+            "LEFT JOIN posts p ON m.file_path = p.media_path AND p.status IN ('posted', 'scheduled') "
+            "WHERE p.id IS NULL "
+            "ORDER BY m.uploaded_at DESC LIMIT ?",
+            (limit,),
+        )
+        rows = await cursor.fetchall()
+        return [dict(r) for r in rows]
+
     # --- Preferences ---
 
     async def get_preference(self, key: str) -> str | None:
