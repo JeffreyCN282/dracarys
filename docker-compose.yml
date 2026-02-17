@@ -1,0 +1,34 @@
+version: '3.8'
+
+services:
+  dracarys:
+    build: .
+    container_name: dracarys
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+      - ./config.yaml:/app/config.yaml
+      - ./skills:/app/skills
+    ports:
+      - "8080:8080"
+    depends_on:
+      - ollama
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: dracarys-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    # GPU passthrough (optional, remove if no GPU)
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  ollama_data:
