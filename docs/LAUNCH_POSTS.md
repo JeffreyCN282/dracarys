@@ -48,6 +48,8 @@ Ready-to-use posts for the Dracarys launch. Framed as a personal story per the v
 > docker-compose up
 >
 > PRs welcome (AI-generated ones too).
+>
+> Join us: discord.gg/dracarys
 
 ---
 

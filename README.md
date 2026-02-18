@@ -10,7 +10,16 @@
   <a href="#quick-start">Quick Start</a> •
   <a href="#what-is-this">What is this?</a> •
   <a href="docs/PLATFORM_SETUP.md">Platform Setup</a> •
-  <a href="docs/CONTRIBUTING.md">Contributing</a>
+  <a href="docs/CONTRIBUTING.md">Contributing</a> •
+  <a href="#community">Community</a>
+</p>
+
+<!-- Replace DISCORD_INVITE_LINK and TELEGRAM_GROUP_LINK with your actual URLs after creating them -->
+<p align="center">
+  <a href="DISCORD_INVITE_LINK"><img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=flat&logo=discord&logoColor=white" alt="Discord"/></a>
+  <a href="https://t.me/dracarys_community"><img src="https://img.shields.io/badge/Telegram-Community-26A5E4?style=flat&logo=telegram&logoColor=white" alt="Telegram"/></a>
+  <a href="https://github.com/mlodi-ra/dracarys"><img src="https://img.shields.io/github/stars/mlodi-ra/dracarys?style=flat&logo=github" alt="GitHub stars"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat" alt="MIT License"/></a>
 </p>
 
 <!--
@@ -313,6 +322,17 @@ Solo business owners, freelancers, creators, local shops, fitness coaches, realt
 - [ ] Additional platforms (YouTube, Pinterest, Threads, Bluesky)
 - [ ] Voice message support
 - [ ] WhatsApp as alternative interface
+
+## Community
+
+<!-- Replace these placeholder URLs with your actual invite links -->
+
+| Channel | Purpose |
+|---------|---------|
+| [Discord](DISCORD_INVITE_LINK) | Main community — dev discussions, support, feature ideas |
+| [Telegram Group](https://t.me/dracarys_community) | Quick chat and setup help |
+| [GitHub Issues](https://github.com/mlodi-ra/dracarys/issues) | Bug reports, feature requests |
+| [GitHub Discussions](https://github.com/mlodi-ra/dracarys/discussions) | Longer-form conversations |
 
 ## License
 

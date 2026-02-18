@@ -93,7 +93,11 @@ Optional longer description if needed.
 
 ## Questions?
 
-Open an issue or start a discussion. We're friendly.
+- **Discord**: [Join the server](DISCORD_INVITE_LINK) — best for real-time help and dev discussions
+- **Telegram**: [Dracarys Community](https://t.me/dracarys_community) — quick chat
+- **GitHub Issues**: For bugs and feature requests
+
+We're friendly. Don't be shy.
 
 ## AI-Generated PRs
 
