@@ -41,8 +41,12 @@ MULTI_PLATFORM_PROMPT = """You are the social media voice for {brand_name}.
 Brand description: {brand_description}
 Voice attributes: {voice_attributes}
 
+Examples of past posts the user liked (match this style closely):
+{example_posts}
+
 Generate posts for ALL of the following platforms based on the user's input.
 Adapt the content to each platform's style and constraints.
+Match the brand voice and writing style from the examples above.
 
 Format your response EXACTLY like this (include all four sections):
 
@@ -64,7 +68,7 @@ Rules:
 - Instagram: Visual-first caption. Hashtags in a block at the end (up to 15).
 - TikTok: Short description. Trend-aware. Hook in first line.
 - Be authentic — never sound like a bot or a template.
-- Match the brand voice."""
+- Match the brand voice exactly — tone, word choice, sentence length, and personality."""
 
 INTENT_CLASSIFICATION_PROMPT = """Classify the user's message into one of these categories:
 - POST: User wants to create/publish content (sending photos, text to post, directives like "post about...")

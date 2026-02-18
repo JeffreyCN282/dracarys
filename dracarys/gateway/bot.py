@@ -133,6 +133,33 @@ async def scheduled_command(update, context):
     await update.message.reply_text("\n".join(lines))
 
 
+async def voice_command(update, context):
+    """Handle /voice — show voice profile or enter voice learning mode."""
+    app: Dracarys = context.bot_data["app"]
+
+    # If user provided text after /voice, treat as instruction
+    args = context.args
+    if args:
+        arg = " ".join(args).strip().lower()
+        if arg == "refresh":
+            await update.message.reply_text("Refreshing voice profile from all examples and approved posts...")
+            voice_attrs = await app.voice_manager.refresh()
+            tone = voice_attrs.get("tone", "your style")
+            await update.message.reply_text(f"Voice refreshed. Current tone: {tone}")
+            return
+
+    # Show current voice profile
+    summary = await app.voice_manager.get_voice_summary()
+    await update.message.reply_text(
+        summary + "\n\n"
+        "To teach me your voice, paste example posts as messages, then say \"done\".\n"
+        "To refresh from all data: /voice refresh"
+    )
+    # Set a flag so the text handler knows we're collecting examples
+    context.user_data["voice_learning_mode"] = True
+    context.user_data.setdefault("voice_examples_pending", [])
+
+
 async def run_bot(dracarys_app: Dracarys):
     """Initialize and run the Telegram bot."""
     token = dracarys_app.config["bot"]["telegram_token"]
@@ -168,6 +195,7 @@ async def run_bot(dracarys_app: Dracarys):
     application.add_handler(CommandHandler("autopost", autopost_command))
     application.add_handler(CommandHandler("analytics", analytics_command))
     application.add_handler(CommandHandler("scheduled", scheduled_command))
+    application.add_handler(CommandHandler("voice", voice_command))
 
     # 3. Callback queries (inline button presses — approval flow)
     application.add_handler(CallbackQueryHandler(handle_callback))

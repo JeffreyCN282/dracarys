@@ -33,22 +33,27 @@ class ContentWriter(Skill):
         brand = context.get("brand", {})
         user_input = context.get("input", "")
         history = context.get("history", [])
+        example_posts = context.get("example_posts", "None yet — this is the first post.")
+        voice_context = context.get("voice_context", "")
 
         brand_name = brand.get("name", "the brand")
         brand_description = brand.get("description", "")
-        voice_attrs = brand.get("voice_attributes", {})
 
-        voice_str = ""
-        if voice_attrs:
-            if isinstance(voice_attrs, dict):
+        # Use the rich voice context if provided, otherwise build from attrs
+        if voice_context:
+            voice_str = voice_context
+        else:
+            voice_attrs = brand.get("voice_attributes", {})
+            if voice_attrs and isinstance(voice_attrs, dict):
                 voice_str = ", ".join(f"{k}: {v}" for k, v in voice_attrs.items())
             else:
-                voice_str = str(voice_attrs)
+                voice_str = str(voice_attrs) if voice_attrs else "friendly and professional"
 
         prompt = MULTI_PLATFORM_PROMPT.format(
             brand_name=brand_name,
             brand_description=brand_description,
             voice_attributes=voice_str or "friendly and professional",
+            example_posts=example_posts,
         )
 
         try:

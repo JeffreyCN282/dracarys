@@ -335,13 +335,18 @@ async def receive_voice_example(update: Update, context: ContextTypes.DEFAULT_TY
         if examples:
             voice_attrs = await app.voice_manager.learn_from_examples(examples)
             tone = voice_attrs.get("tone", "your unique style")
+            style = voice_attrs.get("style", "")
+            style_note = f" ({style})" if style else ""
             await update.message.reply_text(
-                f"Got it — I can see your style: {tone}.\n\n"
+                f"Got it — I can see your style: {tone}{style_note}.\n"
+                f"I've stored {len(examples)} example{'s' if len(examples) > 1 else ''} "
+                "and I'll keep learning as you approve posts.\n\n"
                 "One more thing before we're done."
             )
         else:
             await update.message.reply_text(
-                "No worries — I'll learn your voice as we go.\n\n"
+                "No worries — I'll learn your voice as you approve posts. "
+                "You can also send me examples anytime with /voice.\n\n"
                 "One more thing before we're done."
             )
 
@@ -458,6 +463,7 @@ async def preferences_times(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         "- Say \"handle everything\" for auto-post mode\n"
         "- /analytics for performance insights\n"
         "- /autopost to toggle auto-post\n"
+        "- /voice to teach me your writing style\n"
         "- /status to check connections\n\n"
         "I'm ready. Send me something and let's make it happen."
     )

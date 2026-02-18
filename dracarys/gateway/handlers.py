@@ -78,6 +78,39 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     await _ensure_chat_id(update, context)
 
+    # Voice learning mode — collecting example posts after /voice
+    if context.user_data.get("voice_learning_mode"):
+        lower = text.strip().lower()
+        if lower in ("done", "finish", "stop"):
+            examples = context.user_data.pop("voice_examples_pending", [])
+            context.user_data.pop("voice_learning_mode", None)
+            if examples:
+                await update.message.reply_text(f"Analyzing {len(examples)} example{'s' if len(examples) > 1 else ''}...")
+                voice_attrs = await app.voice_manager.learn_from_examples(examples)
+                tone = voice_attrs.get("tone", "your style")
+                style = voice_attrs.get("style", "")
+                style_note = f" ({style})" if style else ""
+                await update.message.reply_text(
+                    f"Voice updated: {tone}{style_note}.\n"
+                    "I'll use this style for all future posts."
+                )
+            else:
+                await update.message.reply_text("No examples received. Voice profile unchanged.")
+            return
+        elif lower == "cancel":
+            context.user_data.pop("voice_examples_pending", None)
+            context.user_data.pop("voice_learning_mode", None)
+            await update.message.reply_text("Voice learning cancelled.")
+            return
+        else:
+            context.user_data.setdefault("voice_examples_pending", []).append(text)
+            count = len(context.user_data["voice_examples_pending"])
+            await update.message.reply_text(
+                f"Got it ({count} example{'s' if count > 1 else ''}). "
+                "Send more, or say \"done\" to analyze."
+            )
+            return
+
     # Check for "go" approval shortcut
     pending_drafts = context.user_data.get("pending_drafts")
     pending_mode = context.user_data.get("pending_mode", "post")

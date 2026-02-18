@@ -150,6 +150,7 @@ My recommendation: more kitchen/process content, less "come visit us" posts.
 | `/autopost` | Toggle auto-post mode on/off |
 | `/analytics` | Get a performance report |
 | `/scheduled` | View pending scheduled posts |
+| `/voice` | View or retrain your brand voice profile |
 | `/connect` | Reconnect platforms |
 
 ## Architecture

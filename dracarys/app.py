@@ -190,14 +190,22 @@ class Dracarys:
         else:
             return await self._handle_chat(text, brand)
 
-    async def _handle_post(self, text: str, images: list[str] | None, brand: dict | None) -> dict:
-        """Generate content drafts for all platforms."""
-        context = {
+    async def _build_content_context(self, text: str, images: list[str] | None, brand: dict | None) -> dict:
+        """Build the context dict for content generation with voice data."""
+        voice_context = await self.voice_manager.get_voice_context()
+        example_posts = await self.voice_manager.get_example_posts_text(limit=5)
+        return {
             "input": text,
             "brand": brand or {"name": "my brand", "description": ""},
             "images": images,
             "history": await self.store.get_recent_posts(limit=5),
+            "voice_context": voice_context,
+            "example_posts": example_posts,
         }
+
+    async def _handle_post(self, text: str, images: list[str] | None, brand: dict | None) -> dict:
+        """Generate content drafts for all platforms."""
+        context = await self._build_content_context(text, images, brand)
 
         result = await self.content_writer.execute(context)
 
@@ -233,12 +241,7 @@ class Dracarys:
 
     async def _handle_schedule(self, text: str, images: list[str] | None, brand: dict | None) -> dict:
         """Generate drafts and return them for scheduling (time parsed by gateway)."""
-        context = {
-            "input": text,
-            "brand": brand or {"name": "my brand", "description": ""},
-            "images": images,
-            "history": await self.store.get_recent_posts(limit=5),
-        }
+        context = await self._build_content_context(text, images, brand)
 
         result = await self.content_writer.execute(context)
 
@@ -394,6 +397,14 @@ class Dracarys:
                     media_path=media_path, status="failed",
                 )
                 results[platform] = {"status": "error", "message": str(e)}
+
+        # Trigger voice refinement check after successful publishes
+        posted_count = sum(1 for r in results.values() if r.get("status") == "posted")
+        if posted_count > 0:
+            try:
+                await self.voice_manager.maybe_refine()
+            except Exception:
+                logger.debug("Voice refinement check failed (non-critical)", exc_info=True)
 
         return results
 
