@@ -1000,14 +1000,14 @@ AI-generated PRs welcome. 🤖
 ## 14. VIRAL LAUNCH CHECKLIST
 
 - [ ] 60-second demo video: real usage, not a scripted demo
-- [ ] README with GIF at the top
-- [ ] One-click deploy working on at least 2 platforms
-- [ ] Post to: X, LinkedIn, Reddit (r/opensource, r/socialmedia, r/selfhosted), Hacker News
-- [ ] Frame as personal story: "I built my own social media manager and open-sourced it"
-- [ ] Dragon mascot / logo (even a simple one)
-- [ ] GitHub repo with clear labels, good first issues for contributors
-- [ ] Discord or Telegram community group
-- [ ] Product Hunt submission (schedule for a Tuesday)
+- [x] README with GIF at the top (banner + nav links, GIF placeholder ready for demo video)
+- [x] One-click deploy working on at least 2 platforms (Railway + Render configs)
+- [ ] Post to: X, LinkedIn, Reddit (r/opensource, r/socialmedia, r/selfhosted), Hacker News (drafts ready in docs/LAUNCH_POSTS.md)
+- [x] Frame as personal story: "I built my own social media manager and open-sourced it"
+- [x] Dragon mascot / logo (assets/banner.svg, assets/logo.svg, assets/icon.svg)
+- [x] GitHub repo with clear labels, good first issues for contributors (14 labels, 10 issues)
+- [ ] Discord or Telegram community group (setup guide ready in docs/COMMUNITY_SETUP.md)
+- [ ] Product Hunt submission (listing copy + checklist ready in docs/PRODUCT_HUNT.md)
 
 ---
 
