@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="fire" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#FF6B35"/>
+      <stop offset="50%" style="stop-color:#F7331E"/>
+      <stop offset="100%" style="stop-color:#FF4500"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#2D2D2D"/>
+      <stop offset="100%" style="stop-color:#1A1A1A"/>
+    </linearGradient>
+    <linearGradient id="wing-g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#404040"/>
+      <stop offset="100%" style="stop-color:#282828"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="4" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="256" height="256" rx="48" fill="#0D1117"/>
+
+  <!-- Fire breath -->
+  <g filter="url(#glow)">
+    <path d="M 72 108 Q 42 88 18 72 Q 38 92 30 110 Q 50 98 62 118 Q 44 118 22 128 Q 55 125 70 118 Z" fill="url(#fire)" opacity="0.85"/>
+    <path d="M 75 104 Q 50 92 28 80 Q 48 98 40 115 Q 55 106 66 117 Z" fill="#FFB347" opacity="0.5"/>
+  </g>
+
+  <!-- Dragon body -->
+  <g>
+    <!-- Tail curving right -->
+    <path d="M 170 188 Q 192 200 208 192 Q 220 184 224 168 Q 226 152 222 142 Q 218 154 210 164 Q 202 174 190 178 Q 178 180 170 178 Z" fill="url(#body)"/>
+
+    <!-- Body mass -->
+    <ellipse cx="145" cy="160" rx="42" ry="30" fill="url(#body)"/>
+
+    <!-- Neck -->
+    <path d="M 112 142 Q 100 124 92 112 Q 88 104 85 96 Q 118 120 126 138 Z" fill="url(#body)"/>
+
+    <!-- Head -->
+    <path d="M 85 96 Q 78 86 68 82 Q 62 80 58 86 Q 56 90 60 98 Q 65 105 74 108 Q 82 110 88 106 Q 92 100 88 95 Z" fill="url(#body)"/>
+
+    <!-- Snout detail -->
+    <path d="M 68 82 Q 62 79 58 83 Q 57 87 60 92 Q 64 88 68 85 Z" fill="#3D3D3D"/>
+
+    <!-- Eye - the signature fire eye -->
+    <circle cx="76" cy="94" r="4" fill="#FF6B35"/>
+    <circle cx="77" cy="93" r="1.8" fill="#FFD700"/>
+
+    <!-- Horns -->
+    <path d="M 78 88 Q 76 76 80 66 Q 78 78 80 86 Z" fill="#4A4A4A"/>
+    <path d="M 84 86 Q 86 73 92 63 Q 88 76 86 84 Z" fill="#4A4A4A"/>
+
+    <!-- Back wing (farther) -->
+    <path d="M 130 132 Q 142 92 165 68 Q 178 56 190 60 Q 196 64 192 76 Q 184 96 166 118 Q 152 134 144 140 Z" fill="url(#wing-g)" opacity="0.65"/>
+
+    <!-- Front wing -->
+    <path d="M 120 134 Q 124 96 140 66 Q 150 46 168 38 Q 180 32 188 40 Q 192 48 184 62 Q 168 85 148 110 Q 132 130 126 138 Z" fill="url(#wing-g)"/>
+
+    <!-- Wing bones -->
+    <path d="M 122 132 Q 136 82 168 38" fill="none" stroke="#555" stroke-width="1.5"/>
+    <path d="M 125 135 Q 145 90 190 60" fill="none" stroke="#555" stroke-width="1.2" opacity="0.7"/>
+    <path d="M 128 136 Q 155 100 192 76" fill="none" stroke="#555" stroke-width="1" opacity="0.5"/>
+
+    <!-- Spines -->
+    <path d="M 105 120 L 102 110 L 110 118 L 108 108 L 116 116 Z" fill="#3D3D3D"/>
+
+    <!-- Front legs -->
+    <path d="M 128 178 Q 126 190 124 198 Q 123 203 128 204 Q 133 203 131 198 Q 132 192 133 182 Z" fill="url(#body)"/>
+    <path d="M 142 180 Q 141 192 140 200 Q 139 205 144 206 Q 149 205 148 200 Q 148 193 146 183 Z" fill="url(#body)"/>
+
+    <!-- Back leg -->
+    <path d="M 168 178 Q 170 190 172 198 Q 172 203 177 204 Q 182 203 180 198 Q 178 192 175 180 Z" fill="url(#body)"/>
+  </g>
+</svg>

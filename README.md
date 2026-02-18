@@ -1,8 +1,17 @@
-# Dracarys
+<p align="center">
+  <img src="assets/banner.svg" alt="Dracarys — Say the word. Watch it burn." width="800"/>
+</p>
 
-**Say the word. Watch it burn.**
+<p align="center">
+  <strong>Your open-source social media dragon. Text it a photo. It posts everywhere.</strong>
+</p>
 
-Your open-source social media dragon. Text it a photo. It posts everywhere.
+<p align="center">
+  <a href="#quick-start">Quick Start</a> •
+  <a href="#what-is-this">What is this?</a> •
+  <a href="docs/PLATFORM_SETUP.md">Platform Setup</a> •
+  <a href="docs/CONTRIBUTING.md">Contributing</a>
+</p>
 
 <!--
 ![Dracarys Demo](docs/assets/demo.gif)
