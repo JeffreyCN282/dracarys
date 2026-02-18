@@ -44,6 +44,13 @@ DEFAULT_CONFIG = {
         "encrypt_credentials": True,
         "allowed_telegram_users": [],
     },
+    "whatsapp": {
+        "enabled": False,
+        "access_token": "",
+        "phone_number_id": "",
+        "app_secret": "",
+        "verify_token": "dracarys_verify",
+    },
 }
 
 
@@ -114,6 +121,18 @@ def load_config(config_path: str = "config.yaml") -> dict:
         val = os.getenv(env_var)
         if val:
             config["platforms"].setdefault(platform, {})[key] = val
+
+    # WhatsApp credentials from env vars
+    _wa_env_override = [
+        ("access_token", "WHATSAPP_ACCESS_TOKEN"),
+        ("phone_number_id", "WHATSAPP_PHONE_NUMBER_ID"),
+        ("app_secret", "WHATSAPP_APP_SECRET"),
+        ("verify_token", "WHATSAPP_VERIFY_TOKEN"),
+    ]
+    for key, env_var in _wa_env_override:
+        val = os.getenv(env_var)
+        if val:
+            config.setdefault("whatsapp", {})[key] = val
 
     return config
 

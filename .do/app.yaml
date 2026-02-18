@@ -58,3 +58,15 @@ services:
       - key: TIKTOK_CLIENT_SECRET
         scope: RUN_TIME
         type: SECRET
+      - key: WHATSAPP_ACCESS_TOKEN
+        scope: RUN_TIME
+        type: SECRET
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        scope: RUN_TIME
+        type: SECRET
+      - key: WHATSAPP_APP_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: WHATSAPP_VERIFY_TOKEN
+        scope: RUN_TIME
+        value: "dracarys_verify"

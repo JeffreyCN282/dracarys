@@ -63,7 +63,7 @@ python -m dracarys
 
 ## Features
 
-- **Conversation-first** — no dashboard, no UI, just Telegram chat
+- **Conversation-first** — no dashboard, no UI, just Telegram or WhatsApp chat
 - **Four platforms** — Instagram, TikTok, X (Twitter), LinkedIn
 - **Learns your voice** — analyzes your past posts and adapts tone
 - **Photos + AI images** — use yours or let the dragon generate with Stable Diffusion / DALL-E
@@ -72,6 +72,7 @@ python -m dracarys
 - **Analytics** — engagement tracking and LLM-powered performance summaries
 - **Self-hosted** — your data never leaves your machine
 - **Free forever** — runs on Ollama (local LLM), no API costs required
+- **WhatsApp support** — control from WhatsApp Business Cloud API as an alternative to Telegram
 - **Extensible skills** — build and share community plugins
 
 ## How It Works
@@ -160,14 +161,16 @@ My recommendation: more kitchen/process content, less "come visit us" posts.
 ┌─────────────────────────────────────────────────────┐
 │                    DRACARYS                          │
 │                                                     │
-│  ┌──────────┐   ┌──────────┐   ┌────────────────┐  │
-│  │ Telegram  │──▶│  Brain   │──▶│   Platform     │  │
-│  │ Gateway   │◀──│ (LLM)   │   │   Adapters     │  │
-│  └──────────┘   └──────────┘   │  ├─ X          │  │
-│                      │         │  ├─ LinkedIn    │  │
-│                      ▼         │  ├─ Instagram   │  │
-│               ┌──────────┐    │  └─ TikTok      │  │
-│               │  Skills  │    └────────────────┘  │
+│  ┌──────────┐                  ┌────────────────┐  │
+│  │ Telegram  │──┐              │   Platform     │  │
+│  │ Gateway   │◀─┤ ┌──────────┐│   Adapters     │  │
+│  └──────────┘  ├▶│  Brain   │┤  ├─ X          │  │
+│  ┌──────────┐  │ │ (LLM)   ││  ├─ LinkedIn    │  │
+│  │ WhatsApp  │──┘ └──────────┘│  ├─ Instagram   │  │
+│  │ Gateway   │◀──      │      │  └─ TikTok      │  │
+│  └──────────┘        ▼      └────────────────┘  │
+│               ┌──────────┐                         │
+│               │  Skills  │                         │
 │               │  Engine  │                         │
 │               └──────────┘                         │
 │                      │                             │
@@ -200,6 +203,10 @@ Dracarys is configured through conversation during onboarding. You can also edit
 | `LINKEDIN_CLIENT_ID` / `LINKEDIN_CLIENT_SECRET` | No | LinkedIn OAuth credentials |
 | `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` | No | Instagram (via Meta) OAuth |
 | `TIKTOK_CLIENT_KEY` / `TIKTOK_CLIENT_SECRET` | No | TikTok OAuth credentials |
+| `WHATSAPP_ACCESS_TOKEN` | No | WhatsApp Business Cloud API token |
+| `WHATSAPP_PHONE_NUMBER_ID` | No | WhatsApp phone number ID |
+| `WHATSAPP_APP_SECRET` | No | WhatsApp webhook signature verification |
+| `WHATSAPP_VERIFY_TOKEN` | No | WhatsApp webhook subscription token (default: `dracarys_verify`) |
 
 See [`.env.example`](.env.example) for the full list.
 
@@ -241,11 +248,12 @@ dracarys/
 ├── dracarys/                    # Main Python package
 │   ├── __main__.py              # Entry point
 │   ├── app.py                   # Application orchestrator
-│   ├── gateway/                 # Telegram interface
-│   │   ├── bot.py               # Bot handler + command registration
-│   │   ├── onboarding.py        # Guided setup conversation
-│   │   ├── handlers.py          # Message/photo/callback handlers
-│   │   └── keyboards.py         # Inline button layouts
+│   ├── gateway/                 # Chat interfaces (Telegram + WhatsApp)
+│   │   ├── bot.py               # Telegram bot handler + command registration
+│   │   ├── whatsapp.py          # WhatsApp Business Cloud API gateway
+│   │   ├── onboarding.py        # Guided setup conversation (Telegram)
+│   │   ├── handlers.py          # Message/photo/callback handlers (Telegram)
+│   │   └── keyboards.py         # Inline button layouts (Telegram)
 │   ├── brain/                   # LLM intelligence layer
 │   │   ├── engine.py            # Provider-agnostic LLM interface
 │   │   ├── prompts.py           # System prompts & templates
@@ -324,7 +332,7 @@ Solo business owners, freelancers, creators, local shops, fitness coaches, realt
 - [ ] Skill marketplace
 - [ ] Additional platforms (YouTube, Pinterest, Threads, Bluesky)
 - [ ] Voice message support
-- [ ] WhatsApp as alternative interface
+- [x] WhatsApp as alternative interface
 
 ## Community
 

@@ -31,14 +31,21 @@ class PostScheduler:
         self._app = None  # Dracarys app reference, set via wire()
         self._bot = None  # Telegram bot instance, set via wire()
         self._chat_id = None  # Primary user chat ID, set via wire()
+        self._whatsapp_gateway = None  # WhatsApp gateway instance, set via wire()
+        self._whatsapp_phone = None  # Primary WhatsApp user phone, set via wire()
 
-    def wire(self, app, bot=None, chat_id: int | None = None):
-        """Connect the scheduler to the Dracarys app and Telegram bot."""
+    def wire(self, app, bot=None, chat_id: int | None = None,
+             whatsapp_gateway=None, whatsapp_phone: str | None = None):
+        """Connect the scheduler to the Dracarys app and messaging gateways."""
         self._app = app
         if bot:
             self._bot = bot
         if chat_id:
             self._chat_id = chat_id
+        if whatsapp_gateway:
+            self._whatsapp_gateway = whatsapp_gateway
+        if whatsapp_phone:
+            self._whatsapp_phone = whatsapp_phone
 
     def start(self):
         """Start the scheduler. Call after wire()."""
@@ -384,11 +391,22 @@ class PostScheduler:
     # --- Telegram notification helper ---
 
     async def _notify(self, message: str):
-        """Send a proactive message to the user via Telegram."""
+        """Send a proactive message to the user via Telegram and/or WhatsApp."""
+        sent = False
+
         if self._bot and self._chat_id:
             try:
                 await self._bot.send_message(self._chat_id, message)
+                sent = True
             except Exception:
                 logger.exception("Failed to send Telegram notification")
-        else:
-            logger.warning("Cannot notify: bot=%s, chat_id=%s", bool(self._bot), self._chat_id)
+
+        if self._whatsapp_gateway and self._whatsapp_phone:
+            try:
+                await self._whatsapp_gateway.notify(self._whatsapp_phone, message)
+                sent = True
+            except Exception:
+                logger.exception("Failed to send WhatsApp notification")
+
+        if not sent:
+            logger.warning("Cannot notify: no messaging gateway configured")

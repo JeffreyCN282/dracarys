@@ -170,7 +170,7 @@ class Dracarys:
 
     # --- Message handling ---
 
-    async def handle_message(self, user_id: int, text: str, images: list[str] | None = None) -> dict:
+    async def handle_message(self, user_id: int | str, text: str, images: list[str] | None = None) -> dict:
         """Process a user message and return the response."""
         if not self.auth.is_authorized(user_id):
             return {"type": "error", "content": "Unauthorized. This dragon doesn't know you."}

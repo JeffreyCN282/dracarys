@@ -235,6 +235,15 @@ async def run_bot(dracarys_app: Dracarys):
             dracarys_app, bot=application.bot, chat_id=int(chat_id_str)
         )
 
+    # Wire WhatsApp into scheduler if configured (gateway registered via health.py)
+    from dracarys.utils.health import _whatsapp_gateway
+    if _whatsapp_gateway:
+        wa_phone = await dracarys_app.store.get_preference("whatsapp_phone")
+        if wa_phone:
+            dracarys_app.scheduler.wire(
+                dracarys_app, whatsapp_gateway=_whatsapp_gateway, whatsapp_phone=wa_phone
+            )
+
     logger.info("Dracarys is listening. Say the word.")
 
     # Keep running until interrupted
