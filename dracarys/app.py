@@ -19,8 +19,10 @@ from dracarys.security.auth import AuthManager
 from dracarys.security.encryption import CredentialManager
 from dracarys.skills.analytics_reporter import AnalyticsReporter
 from dracarys.skills.content_writer import ContentWriter
+from dracarys.skills.hashtag_researcher import HashtagResearcher
 from dracarys.skills.image_generator import ImageGenerator
 from dracarys.skills.scheduler import PostScheduler
+from dracarys.skills.trend_watcher import TrendWatcher
 from dracarys.utils.config import load_config
 from dracarys.utils.media import optimize_image_for_platform
 
@@ -53,7 +55,9 @@ class Dracarys:
 
         # Skills
         self.content_writer = ContentWriter(self.engine)
+        self.hashtag_researcher = HashtagResearcher(self.engine)
         self.image_generator = ImageGenerator(self.config)
+        self.trend_watcher = TrendWatcher(self.engine, self.store)
         self.scheduler = PostScheduler()
 
         # Analytics

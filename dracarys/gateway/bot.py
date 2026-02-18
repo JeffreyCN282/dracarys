@@ -14,7 +14,7 @@ from telegram.ext import (
 )
 
 from dracarys.app import Dracarys
-from dracarys.gateway.handlers import handle_text_message, handle_photo, handle_callback
+from dracarys.gateway.handlers import handle_text_message, handle_photo, handle_video, handle_callback
 from dracarys.gateway.onboarding import get_onboarding_handler
 from dracarys.utils.health import app as health_app, set_oauth_manager
 
@@ -133,6 +133,16 @@ async def scheduled_command(update, context):
     await update.message.reply_text("\n".join(lines))
 
 
+async def trends_command(update, context):
+    """Handle /trends — get content ideas and trend suggestions."""
+    app: Dracarys = context.bot_data["app"]
+    await update.message.reply_text("Scanning for trends and content ideas...")
+
+    brand = await app.brand_manager.get_profile()
+    summary = await app.trend_watcher.get_summary(brand)
+    await update.message.reply_text(summary)
+
+
 async def voice_command(update, context):
     """Handle /voice — show voice profile or enter voice learning mode."""
     app: Dracarys = context.bot_data["app"]
@@ -196,6 +206,7 @@ async def run_bot(dracarys_app: Dracarys):
     application.add_handler(CommandHandler("analytics", analytics_command))
     application.add_handler(CommandHandler("scheduled", scheduled_command))
     application.add_handler(CommandHandler("voice", voice_command))
+    application.add_handler(CommandHandler("trends", trends_command))
 
     # 3. Callback queries (inline button presses — approval flow)
     application.add_handler(CallbackQueryHandler(handle_callback))
@@ -203,7 +214,12 @@ async def run_bot(dracarys_app: Dracarys):
     # 4. Photo messages
     application.add_handler(MessageHandler(filters.PHOTO, handle_photo))
 
-    # 5. Text messages (catch-all for non-onboarding text)
+    # 5. Video messages (videos, video notes, GIFs/animations)
+    application.add_handler(MessageHandler(
+        filters.VIDEO | filters.VIDEO_NOTE | filters.ANIMATION, handle_video
+    ))
+
+    # 6. Text messages (catch-all for non-onboarding text)
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
 
     # Start polling

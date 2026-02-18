@@ -1,0 +1,60 @@
+name: dracarys
+region: nyc
+
+services:
+  - name: dracarys
+    dockerfile_path: Dockerfile
+    github:
+      repo: mlodi-ra/dracarys
+      branch: main
+      deploy_on_push: true
+    instance_size_slug: basic-xxs
+    instance_count: 1
+    http_port: 8080
+    health_check:
+      http_path: /health
+      initial_delay_seconds: 15
+      period_seconds: 30
+    envs:
+      - key: TELEGRAM_BOT_TOKEN
+        scope: RUN_TIME
+        type: SECRET
+      - key: ENCRYPTION_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: LLM_PROVIDER
+        scope: RUN_TIME
+        value: "ollama"
+      - key: LLM_MODEL
+        scope: RUN_TIME
+        value: "llama3.1:8b"
+      - key: ANTHROPIC_API_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: OPENAI_API_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: X_CLIENT_ID
+        scope: RUN_TIME
+        type: SECRET
+      - key: X_CLIENT_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: LINKEDIN_CLIENT_ID
+        scope: RUN_TIME
+        type: SECRET
+      - key: LINKEDIN_CLIENT_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: FACEBOOK_APP_ID
+        scope: RUN_TIME
+        type: SECRET
+      - key: FACEBOOK_APP_SECRET
+        scope: RUN_TIME
+        type: SECRET
+      - key: TIKTOK_CLIENT_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: TIKTOK_CLIENT_SECRET
+        scope: RUN_TIME
+        type: SECRET

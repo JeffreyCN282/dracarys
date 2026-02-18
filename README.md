@@ -151,6 +151,7 @@ My recommendation: more kitchen/process content, less "come visit us" posts.
 | `/analytics` | Get a performance report |
 | `/scheduled` | View pending scheduled posts |
 | `/voice` | View or retrain your brand voice profile |
+| `/trends` | Get content ideas and trend suggestions |
 | `/connect` | Reconnect platforms |
 
 ## Architecture
@@ -208,6 +209,7 @@ See [`.env.example`](.env.example) for the full list.
 |---|---|---|
 | **Railway** | [`railway.json`](railway.json) included | Ready |
 | **Render** | [`render.yaml`](render.yaml) included | Ready |
+| **DigitalOcean** | [`.do/app.yaml`](.do/app.yaml) included | Ready |
 | **Docker** | `docker-compose up` | Ready |
 
 <!--

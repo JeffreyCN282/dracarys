@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 
 AUTO_POST_JOB_PREFIX = "autopost_"
 SUMMARY_JOB_ID = "daily_summary"
+WEEKLY_REPORT_JOB_ID = "weekly_report"
 
 
 class PostScheduler:
@@ -123,7 +124,7 @@ class PostScheduler:
                 "args": job.args,
             }
             for job in self._scheduler.get_jobs()
-            if not job.id.startswith(AUTO_POST_JOB_PREFIX) and job.id != SUMMARY_JOB_ID
+            if not job.id.startswith(AUTO_POST_JOB_PREFIX) and job.id not in (SUMMARY_JOB_ID, WEEKLY_REPORT_JOB_ID)
         ]
 
     # --- Auto-post mode ---
@@ -152,13 +153,21 @@ class PostScheduler:
             replace_existing=True,
         )
 
+        # Weekly report — Sunday at 10 AM
+        self._scheduler.add_job(
+            self._send_weekly_report,
+            trigger=CronTrigger(day_of_week="sun", hour=10, minute=0, timezone=tz),
+            id=WEEKLY_REPORT_JOB_ID,
+            replace_existing=True,
+        )
+
         await self._app.store.set_preference("auto_post_enabled", "true")
         logger.info("Auto-post mode enabled (timezone=%s, posting_times=%s)", tz, posting_times)
 
     async def disable_auto_post(self):
         """Disable auto-post mode and remove cron jobs."""
         for job in self._scheduler.get_jobs():
-            if job.id.startswith(AUTO_POST_JOB_PREFIX) or job.id == SUMMARY_JOB_ID:
+            if job.id.startswith(AUTO_POST_JOB_PREFIX) or job.id in (SUMMARY_JOB_ID, WEEKLY_REPORT_JOB_ID):
                 self._scheduler.remove_job(job.id)
         await self._app.store.set_preference("auto_post_enabled", "false")
         logger.info("Auto-post mode disabled")
@@ -321,6 +330,56 @@ class PostScheduler:
             await self._notify("\n".join(lines))
         except Exception:
             logger.exception("Daily summary generation failed")
+
+    # --- Internal: weekly report ---
+
+    async def _send_weekly_report(self):
+        """Send a weekly performance recap via Telegram (runs Sunday 10 AM)."""
+        logger.info("Generating weekly report")
+        try:
+            await self._app.analytics.poll_engagement()
+
+            week_start = datetime.utcnow() - timedelta(days=7)
+            posts = await self._app.store.get_posts_since(week_start.isoformat())
+
+            if not posts:
+                await self._notify("Weekly recap: No posts this week. Let's change that next week!")
+                return
+
+            posted = [p for p in posts if p["status"] == "posted"]
+            failed = [p for p in posts if p["status"] == "failed"]
+            drafts = [p for p in posts if p["status"] == "draft"]
+
+            # Per-platform breakdown
+            platform_counts = {}
+            for p in posted:
+                platform_counts[p["platform"]] = platform_counts.get(p["platform"], 0) + 1
+
+            lines = ["Weekly recap (last 7 days):\n"]
+            lines.append(f"  Total posted: {len(posted)}")
+            if platform_counts:
+                breakdown = ", ".join(f"{p}: {c}" for p, c in platform_counts.items())
+                lines.append(f"  By platform: {breakdown}")
+            if drafts:
+                lines.append(f"  Drafts (not posted): {len(drafts)}")
+            if failed:
+                lines.append(f"  Failed: {len(failed)}")
+
+            # Try to get an LLM-powered insight
+            try:
+                report = await self._app.analytics_reporter.execute({
+                    "question": "Give me a concise weekly performance summary with one actionable recommendation.",
+                    "days": 7,
+                    "poll_first": False,
+                })
+                if report["status"] == "success":
+                    lines.append(f"\nInsight: {report['result']}")
+            except Exception:
+                pass
+
+            await self._notify("\n".join(lines))
+        except Exception:
+            logger.exception("Weekly report generation failed")
 
     # --- Telegram notification helper ---
 

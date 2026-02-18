@@ -156,6 +156,8 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     caption = update.message.caption or "Create posts for this photo"
 
+    await _ensure_chat_id(update, context)
+
     # Download the photo
     photo = update.message.photo[-1]  # Highest resolution
     file = await context.bot.get_file(photo.file_id)
@@ -167,6 +169,50 @@ async def handle_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # Save to media library
     await app.store.save_media(local_path, "image", description=caption)
 
+    result = await app.handle_message(user_id, caption, images=[local_path])
+
+    if result["type"] == "drafts":
+        context.user_data["pending_drafts"] = result.get("drafts", {})
+        context.user_data["pending_media"] = local_path
+        await update.message.reply_text(
+            result["content"],
+            reply_markup=approval_keyboard(),
+        )
+    else:
+        await update.message.reply_text(result["content"])
+
+
+async def handle_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Handle incoming video messages (videos, video notes, animations)."""
+    app: Dracarys = context.bot_data["app"]
+    user_id = update.effective_user.id
+    caption = update.message.caption or "Create posts for this video"
+
+    await _ensure_chat_id(update, context)
+
+    # Get the video file (could be video, video_note, or animation/GIF)
+    video = update.message.video or update.message.video_note or update.message.animation
+    if not video:
+        await update.message.reply_text("Couldn't process that video. Try sending it again.")
+        return
+
+    file = await context.bot.get_file(video.file_id)
+
+    Path(MEDIA_DIR).mkdir(parents=True, exist_ok=True)
+    ext = ".mp4"
+    if update.message.animation:
+        ext = ".gif"
+    local_path = os.path.join(MEDIA_DIR, f"{video.file_unique_id}{ext}")
+    await file.download_to_drive(local_path)
+
+    # Save to media library
+    file_type = "video"
+    if update.message.animation:
+        file_type = "animation"
+    await app.store.save_media(local_path, file_type, description=caption)
+
+    # For video, we can still generate text content — the video itself
+    # gets attached as media when posting to platforms that support it.
     result = await app.handle_message(user_id, caption, images=[local_path])
 
     if result["type"] == "drafts":
