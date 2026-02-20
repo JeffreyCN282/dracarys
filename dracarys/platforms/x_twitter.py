@@ -151,7 +151,7 @@ class XTwitterAdapter(PlatformAdapter):
 
     def _init_client(self):
         """Initialize the tweepy async client with current tokens."""
-        self._client = TweepyAsyncClient(bearer_token=self._access_token)
+        self._client = TweepyAsyncClient(access_token=self._access_token)
 
     # --- Posting ---
 

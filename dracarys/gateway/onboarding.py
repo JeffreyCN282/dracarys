@@ -535,6 +535,9 @@ async def _wait_for_platform_auth(
         encrypted = app.credentials.encrypt(creds_json)
         await app.store.save_platform(platform, encrypted)
 
+        # Reload credentials into the adapter so it's immediately usable
+        await adapter.authenticate(tokens)
+
         platform_labels = {
             "x": "X (Twitter)", "linkedin": "LinkedIn",
             "instagram": "Instagram", "tiktok": "TikTok",

@@ -78,6 +78,17 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     await _ensure_chat_id(update, context)
 
+    # Handle plain-text "connect <platform>" (without slash)
+    import re as _re
+    _connect_match = _re.match(r'^connect\s+(\w+)$', text.strip(), _re.IGNORECASE)
+    if _connect_match:
+        from dracarys.gateway.bot import connect_command
+        # Inject the platform as args so connect_command can parse it
+        context.args = [_connect_match.group(1)]
+        await connect_command(update, context)
+        context.args = None
+        return
+
     # Voice learning mode — collecting example posts after /voice
     if context.user_data.get("voice_learning_mode"):
         lower = text.strip().lower()

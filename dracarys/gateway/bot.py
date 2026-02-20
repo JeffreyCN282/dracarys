@@ -1,6 +1,7 @@
 """Main Telegram bot handler — the single interface between user and dragon."""
 
 import asyncio
+import json
 import logging
 import threading
 
@@ -20,6 +21,13 @@ from dracarys.utils.health import app as health_app, set_oauth_manager
 
 logger = logging.getLogger(__name__)
 
+PLATFORM_LABELS = {
+    "x": "X (Twitter)",
+    "linkedin": "LinkedIn",
+    "instagram": "Instagram",
+    "tiktok": "TikTok",
+}
+
 
 def start_health_server():
     """Run the FastAPI health/OAuth callback server in a background thread."""
@@ -31,11 +39,100 @@ def start_health_server():
 
 
 async def connect_command(update, context):
-    """Handle /connect — let the user reconnect platforms after onboarding."""
+    """Handle /connect <platform> — trigger OAuth flow for a platform.
+
+    Usage: /connect x | /connect linkedin | /connect instagram | /connect tiktok
+    Also responds to plain text like "connect x".
+    """
+    app: Dracarys = context.bot_data["app"]
+
+    # Parse platform from args ("/connect x") or fall back to help text
+    args = context.args
+    platform = args[0].lower().strip() if args else None
+
+    # Normalize aliases
+    aliases = {"twitter": "x", "ig": "instagram", "tt": "tiktok", "li": "linkedin"}
+    if platform in aliases:
+        platform = aliases[platform]
+
+    supported = list(PLATFORM_LABELS.keys())
+    if not platform or platform not in supported:
+        labels = ", ".join(f"`{p}`" for p in supported)
+        await update.message.reply_text(
+            f"Usage: /connect <platform>\n\nSupported: {labels}\n"
+            f"Example: /connect x",
+            parse_mode="Markdown",
+        )
+        return
+
+    label = PLATFORM_LABELS[platform]
+
+    # Check adapter is configured (client_id / app_id present)
+    adapter = app.platform_adapters.get(platform)
+    if not adapter:
+        await update.message.reply_text(
+            f"{label} is not configured. Set the API credentials in your "
+            f".env file and restart.\n\n"
+            f"Needed: {'X_CLIENT_ID, X_CLIENT_SECRET' if platform == 'x' else platform.upper() + ' credentials'}"
+        )
+        return
+
+    # Generate OAuth URL
+    auth_url, state = adapter.get_auth_url(app.oauth_manager)
+
     await update.message.reply_text(
-        "To connect or reconnect a platform, run /start to go through setup again.\n"
-        "Your existing connections won't be affected."
+        f"Tap this link to authorize {label}:\n\n{auth_url}\n\n"
+        "I'll confirm the connection here once you approve in the browser. "
+        "You have 5 minutes."
     )
+
+    # Wait for callback in background
+    asyncio.create_task(_connect_wait_for_auth(
+        context.bot, update.effective_chat.id, app, platform, state
+    ))
+
+
+async def _connect_wait_for_auth(bot, chat_id: int, app: Dracarys, platform: str, state: str):
+    """Background task: wait for OAuth callback, exchange code, store credentials."""
+    label = PLATFORM_LABELS.get(platform, platform)
+    result = await app.oauth_manager.wait_for_auth(state)
+
+    if not result or "error" in result:
+        error_msg = result.get("error", "Timed out") if result else "Timed out"
+        await bot.send_message(
+            chat_id,
+            f"Failed to connect {label}: {error_msg}. Try again with /connect {platform}",
+        )
+        return
+
+    try:
+        adapter = app.platform_adapters[platform]
+        code = result["code"]
+        redirect_uri = app.oauth_manager.get_callback_url(platform)
+
+        # X uses PKCE, other platforms don't pass code_verifier
+        if platform == "x":
+            tokens = await adapter.exchange_code(code, result.get("code_verifier", ""), redirect_uri)
+        else:
+            tokens = await adapter.exchange_code(code, redirect_uri)
+
+        # Encrypt and store
+        creds_json = json.dumps(tokens)
+        encrypted = app.credentials.encrypt(creds_json)
+        await app.store.save_platform(platform, encrypted)
+
+        # Reload credentials into the adapter so it's immediately usable
+        await adapter.authenticate(tokens)
+
+        await bot.send_message(chat_id, f"{label} is now connected!")
+        logger.info("Platform %s connected via /connect", platform)
+
+    except Exception as e:
+        logger.exception("Failed to exchange OAuth code for %s", platform)
+        await bot.send_message(
+            chat_id,
+            f"Couldn't finish connecting {label}: {e}\nTry again with /connect {platform}",
+        )
 
 
 async def status_command(update, context):
@@ -43,7 +140,7 @@ async def status_command(update, context):
     app: Dracarys = context.bot_data["app"]
     connected = await app.get_connected_platforms()
     all_platforms = ["x", "linkedin", "instagram", "tiktok"]
-    platform_labels = {"x": "X (Twitter)", "linkedin": "LinkedIn", "instagram": "Instagram", "tiktok": "TikTok"}
+    platform_labels = PLATFORM_LABELS
 
     lines = ["Platform status:\n"]
     for p in all_platforms:

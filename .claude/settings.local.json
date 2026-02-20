@@ -4,7 +4,31 @@
       "Bash(git add:*)",
       "Bash(git commit:*)",
       "Bash(git push)",
-      "Bash(python -m py_compile:*)"
+      "Bash(python -m py_compile:*)",
+      "Bash(python:*)",
+      "Bash(git status:*)",
+      "Bash(git push:*)",
+      "Bash(gh label list:*)",
+      "Bash(where:*)",
+      "Bash(\"/c/Program Files/GitHub CLI/gh.exe\" --version)",
+      "Bash(\"/c/Program Files \\(x86\\)/GitHub CLI/gh.exe\" --version)",
+      "Bash(\"$LOCALAPPDATA/Programs/GitHub CLI/gh.exe\" --version)",
+      "Bash(cmd.exe /c \"gh --version\")",
+      "Bash(cmd.exe /c \"gh label list --repo mlodi-ra/dracarys --limit 50\")",
+      "Bash(cmd.exe /c \"where gh\")",
+      "Bash(powershell.exe -Command \"Get-Command gh -ErrorAction SilentlyContinue | Select-Object Source\")",
+      "Bash(git -C \"C:\\\\Users\\\\MunavarLodi\\\\OneDrive - EIM Plus\\\\JWRK\\\\EAI\\\\ZPersonal\\\\Ideas\\\\dracarys\\\\gitrepo\\\\dracarys\" remote get-url origin)",
+      "Bash(winget install:*)",
+      "Bash(export PATH=\"/c/Program Files/GitHub CLI:$PATH\")",
+      "Bash(gh:*)",
+      "Bash(bash scripts/setup_github_issues.sh)",
+      "Bash(echo:*)",
+      "Bash(bash -x scripts/setup_github_issues.sh)",
+      "Bash(REPO=\"mlodi-ra/dracarys\")",
+      "Bash(xargs:*)",
+      "WebSearch",
+      "Bash(pip install:*)",
+      "Bash(test:*)"
     ]
   }
 }
