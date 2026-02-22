@@ -35,6 +35,28 @@ Send it a photo → it creates platform-perfect posts for Instagram, TikTok, X, 
 
 It learns your voice. It knows what works. It never sleeps.
 
+## Current Status
+```Telegram bot with instant responses
+✔ Platform-specific drafts for LinkedIn, X, Instagram, and TikTok
+✔ One-tap approval workflow (Go / Edit / Cancel)
+✔ Brand voice adaptation over time
+✔ Optional auto-post mode
+✔ Single-click setup that spawns its own Docker container
+✔ Default: local LLM via Ollama
+✔ Optional: Claude or OpenAI integration
+✔ Fully self-hosted architecture
+✔ X OAuth connected end-to-end
+✔ WhatsApp gateway ready
+```
+
+## Work in Progress
+```
+• OAuth polish for non-technical users
+• Instagram Business integration refinement
+• AI image generation testing
+• Broader real-world scaling validation
+```
+
 ## Quick Start
 
 ```bash
