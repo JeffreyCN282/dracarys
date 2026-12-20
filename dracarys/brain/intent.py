@@ -90,6 +90,10 @@ class IntentClassifier:
             if signal in lower:
                 return Intent.SCHEDULE
 
+        # A question about existing posts can also contain a posting verb.
+        if lower.startswith(("how ", "what ", "which ", "when ", "why ")):
+            return Intent.QUESTION
+
         for signal in post_signals:
             if signal in lower:
                 return Intent.POST
